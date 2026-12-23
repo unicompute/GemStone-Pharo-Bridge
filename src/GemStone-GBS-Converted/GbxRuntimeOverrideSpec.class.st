@@ -10,10 +10,22 @@ GbxRuntimeOverrideSpec class >> bagAddWithOccurrencesOverrideSource [
 	^ 'add: newObject withOccurrences: anInteger
 	"Add newObject anInteger times to the receiver. Answer newObject."
 
-	(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+	| gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == Bag or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ Bag or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
+	gbsHooks ifTrue: [
 		self gbsEnsureMutationAllowedAt: newObject noModError: nil ].
 	contents at: newObject put: (contents at: newObject ifAbsent: [ 0 ]) + anInteger.
-	self gbxConsiderModified.
+	gbsHooks ifTrue: [ self gbxConsiderModified ].
 	^ newObject'
 ]
 
@@ -30,14 +42,25 @@ GbxRuntimeOverrideSpec class >> bagRemoveIfAbsentOverrideSource [
 	equal to oldObject, answer the result of evaluating anExceptionBlock.
 	Otherwise, answer the argument, oldObject."
 
-	| count |
+	| count gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == Bag or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ Bag or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
 	count := contents at: oldObject ifAbsent: [ ^ exceptionBlock value ].
-	(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+	gbsHooks ifTrue: [
 		self gbsEnsureMutationAllowedAt: oldObject noModError: nil ].
 	count = 1
 		ifTrue: [ contents removeKey: oldObject ]
 		ifFalse: [ contents at: oldObject put: count - 1 ].
-	self gbxConsiderModified.
+	gbsHooks ifTrue: [ self gbxConsiderModified ].
 	^ oldObject'
 ]
 
@@ -53,11 +76,23 @@ GbxRuntimeOverrideSpec class >> bagRemoveKeyIfAbsentOverrideSource [
 	If no element is equal to oldObject, answer the result of evaluating anExceptionBlock.
 	Otherwise, answer the argument, oldObject."
 
+	| gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == Bag or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ Bag or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
 	contents at: oldObject ifAbsent: [ ^ exceptionBlock value ].
-	(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+	gbsHooks ifTrue: [
 		self gbsEnsureMutationAllowedAt: oldObject noModError: nil ].
 	contents removeKey: oldObject.
-	self gbxConsiderModified.
+	gbsHooks ifTrue: [ self gbxConsiderModified ].
 	^ oldObject'
 ]
 
@@ -72,15 +107,26 @@ GbxRuntimeOverrideSpec class >> dictionaryAtPutOverrideSource [
 	"Set the value at key to be anObject.  If key is not found, create a
 	new entry for key and set is value to anObject. Answer anObject."
 
-	| index assoc |
-	(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+	| index assoc gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == Dictionary or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ Dictionary or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
+	gbsHooks ifTrue: [
 		self gbsEnsureMutationAllowedAt: key noModError: nil ].
 	index := self findElementOrNil: key.
 	assoc := array at: index.
 	assoc
 		ifNil: [ self atNewIndex: index put: (Association key: key value: anObject) ]
 		ifNotNil: [ assoc value: anObject ].
-	self gbxConsiderModified.
+	gbsHooks ifTrue: [ self gbxConsiderModified ].
 	^ anObject'
 ]
 
@@ -93,6 +139,18 @@ GbxRuntimeOverrideSpec class >> dictionaryAtPutSource [
 GbxRuntimeOverrideSpec class >> orderedCollectionAddOverrideSource [
 	^ 'add: newObject
 	"Add a new object at the end of the collection, and returns the object itself"
+	| gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == OrderedCollection or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ OrderedCollection or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
 	"((OrderedCollection new add: 42; yourself) add: 43; yourself) asArray >>> #(42 43)"
 
 	"Add returns the object itself"
@@ -101,10 +159,10 @@ GbxRuntimeOverrideSpec class >> orderedCollectionAddOverrideSource [
 	"You may want to use yourself to return the collection itself"
 	"(OrderedCollection new add: 42; yourself) class >>> OrderedCollection"
 	"(OrderedCollection new add: 42; yourself) size >>> 1"
-	(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+	gbsHooks ifTrue: [
 		self gbsEnsureMutationAllowedAt: newObject noModError: nil ].
 	self addLast: newObject.
-	self gbxConsiderModified.
+	gbsHooks ifTrue: [ self gbxConsiderModified ].
 	^ newObject'
 ]
 
@@ -117,16 +175,27 @@ GbxRuntimeOverrideSpec class >> orderedCollectionAddSource [
 GbxRuntimeOverrideSpec class >> orderedCollectionRemoveIfAbsentOverrideSource [
 	^ 'remove: oldObject ifAbsent: absentBlock
 
-	| index |
+	| index gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == OrderedCollection or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ OrderedCollection or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
 	index := firstIndex.
 	[ index <= lastIndex ]
 		whileTrue: [
 			oldObject = (array at: index)
 				ifTrue: [
-					(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+					gbsHooks ifTrue: [
 						self gbsEnsureMutationAllowedAt: oldObject noModError: nil ].
 					self removeIndex: index.
-					self gbxConsiderModified.
+					gbsHooks ifTrue: [ self gbxConsiderModified ].
 					^ oldObject ]
 				ifFalse: [ index := index + 1 ] ].
 	^ absentBlock value'
@@ -148,11 +217,22 @@ GbxRuntimeOverrideSpec class >> setAddOverrideSource [
 	"Include newObject as one of the receiver''s elements, but only if
 	not already present. Answer newObject."
 
-	| index |
+	| index gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == Set or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ Set or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
 	index := self scanFor: newObject.
 	(array at: index)
 		ifNil: [
-			(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+			gbsHooks ifTrue: [
 				self gbsEnsureMutationAllowedAt: newObject noModError: nil ].
 			self atNewIndex: index put: newObject asCollectionElement.
 			self gbxConsiderModified ].
@@ -168,15 +248,26 @@ GbxRuntimeOverrideSpec class >> setAddSource [
 GbxRuntimeOverrideSpec class >> setRemoveIfAbsentOverrideSource [
 	^ 'remove: oldObject ifAbsent: aBlock
 
-	| index |
+	| index gbsClass gbsHooks |
+	"Skip the dirty-tracking hooks unless the tracker follows the receiver or a
+	 subclass answers its own gbxDelegate: they would do nothing, and they cost
+	 several method lookups on every collection write. Kernel sends only, so this
+	 also runs while the bridge is loading."
+	gbsClass := self class.
+	[ gbsClass == Set or: [ gbsClass isNil or: [ gbsClass includesSelector: #gbxDelegate ] ] ]
+		whileFalse: [ gbsClass := gbsClass superclass ].
+	gbsHooks := gbsClass ~~ Set or: [
+		((Smalltalk globals at: #GbsMaterializedObjectSessionRegistry ifAbsent: [ nil ])
+			ifNil: [ nil ]
+			ifNotNil: [ :gbsRegistry | gbsRegistry at: self ifAbsent: [ nil ] ]) notNil ].
 	index := self findElementOrNil: oldObject.
 	(array at: index) ifNil: [ ^ aBlock value ].
-	(self respondsTo: #gbsEnsureMutationAllowedAt:noModError:) ifTrue: [
+	gbsHooks ifTrue: [
 		self gbsEnsureMutationAllowedAt: oldObject noModError: nil ].
 	array at: index put: nil.
 	tally := tally - 1.
 	self fixCollisionsFrom: index.
-	self gbxConsiderModified.
+	gbsHooks ifTrue: [ self gbxConsiderModified ].
 	^ oldObject'
 ]
 
