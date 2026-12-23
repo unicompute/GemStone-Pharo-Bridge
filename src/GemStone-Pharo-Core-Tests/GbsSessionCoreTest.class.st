@@ -490,7 +490,9 @@ GbsSessionCoreTest >> testRuntimeOverrideCollectionMutatorsIncludeStrictMutation
 		GbxRuntimeOverrideSpec setAddOverrideSource.
 		GbxRuntimeOverrideSpec setRemoveIfAbsentOverrideSource
 	} do: [ :source |
-		self assert: (source includesSubstring: 'gbsEnsureMutationAllowedAt:noModError:') ]
+		self assert: (source includesSubstring: 'gbsEnsureMutationAllowedAt: ').
+		self assert: (source includesSubstring: 'gbsHooks := gbsClass ~~ ').
+		self deny: (source includesSubstring: 'respondsTo: #gbsEnsureMutationAllowedAt:noModError:') ]
 ]
 
 { #category : 'tests' }
